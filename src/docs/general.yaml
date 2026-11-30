@@ -3,6 +3,7 @@ paths:
     get:
       tags: [General]
       summary: Bienvenida
+      operationId: getWelcome
       description: Permite comprobar que la API está en marcha.
       responses:
         '200':
@@ -15,4 +16,4 @@ paths:
                 status: success
                 message: Bienvenido a ShipNow API
         '500':
-          $ref: '#/components/responses/ServerError'
+          $ref: '#/components/responses/InternalError'

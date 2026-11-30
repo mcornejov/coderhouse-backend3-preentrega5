@@ -12,7 +12,6 @@ components:
       type: string
       description: Rol del usuario. `user` es el cliente que hace pedidos y `driver`, el repartidor.
       enum: [admin, user, driver, store]
-      example: user
 
     OrderStatus:
       type: string
@@ -20,25 +19,21 @@ components:
         Estado de un pedido. Ciclo: `created` → `assigned` (al asignarle un repartidor) →
         `picked_up` → `in_transit` → `delivered`. Se puede cancelar mientras esté `created` o `assigned`.
       enum: [created, assigned, picked_up, in_transit, delivered, cancelled]
-      example: created
 
     DeliveryStatus:
       type: string
       description: Estado de una entrega. `pending` significa que todavía no tiene repartidor.
       enum: [pending, assigned, in_transit, delivered, cancelled]
-      example: assigned
 
     Priority:
       type: string
       description: Prioridad de un pedido y de su entrega.
       enum: [low, normal, high]
-      example: normal
 
     ProductStatus:
       type: string
       description: Lo calcula la API a partir del stock; no se envía.
       enum: [available, out_of_stock]
-      example: available
 
     # ---------- Respuestas ----------
     SuccessResponse:
@@ -51,9 +46,6 @@ components:
           enum: [success]
         payload:
           description: Datos de la respuesta; un objeto o un arreglo, según el endpoint.
-      example:
-        status: success
-        payload: {}
 
     MessageResponse:
       type: object
@@ -155,9 +147,33 @@ components:
         lastName: Torres
         email: camila.torres@test.com
 
+    DeliveryDriver:
+      type: object
+      nullable: true
+      description: |
+        Repartidor de una entrega, con los mismos campos que `UserSummary`. Es `null` si la entrega
+        nunca tuvo repartidor: mientras está `pending`, o si se canceló antes de asignarla.
+        (Se define aparte porque en OpenAPI 3.0 un valor que admite `null` debe declarar su tipo.)
+      required: [_id, firstName, lastName, email]
+      properties:
+        _id:
+          $ref: '#/components/schemas/ObjectId'
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+      example:
+        _id: 6b0d513fc67316526a3a14f7
+        firstName: Diego
+        lastName: Rojas
+        email: diego.rojas@test.com
+
     UserInput:
       type: object
-      description: Datos para registrar un usuario.
+      description: Datos para registrar un usuario. Los largos de los textos se miden sin los espacios de los extremos.
       required: [firstName, lastName, email, password]
       properties:
         firstName:
@@ -176,7 +192,8 @@ components:
           type: string
           format: password
           minLength: 8
-          description: Entre 8 caracteres y 72 bytes. Se guarda como hash y nunca se devuelve.
+          maxLength: 72
+          description: Entre 8 caracteres y 72 bytes (los caracteres acentuados ocupan más de un byte). Se guarda como hash y nunca se devuelve.
         role:
           allOf:
             - $ref: '#/components/schemas/UserRole'
@@ -190,7 +207,7 @@ components:
 
     UserUpdate:
       type: object
-      description: Campos que se pueden modificar; hay que enviar al menos uno. El email y la contraseña no se cambian.
+      description: Campos que se pueden modificar; hay que enviar al menos uno de ellos. El email y la contraseña no se cambian, y cualquier otro campo se ignora.
       minProperties: 1
       properties:
         firstName:
@@ -240,7 +257,7 @@ components:
           maximum: 1000
         price:
           type: number
-          format: float
+          format: double
           minimum: 0
           maximum: 100000000
           description: Precio unitario.
@@ -266,7 +283,7 @@ components:
           type: string
         total:
           type: number
-          format: float
+          format: double
           description: Suma de cantidad por precio de cada item, redondeada a dos decimales. La calcula la API.
         status:
           $ref: '#/components/schemas/OrderStatus'
@@ -311,7 +328,7 @@ components:
           type: string
         total:
           type: number
-          format: float
+          format: double
         status:
           $ref: '#/components/schemas/OrderStatus'
         priority:
@@ -343,6 +360,7 @@ components:
           type: string
           minLength: 5
           maxLength: 200
+          description: Entre 5 y 200 caracteres, sin contar los espacios de los extremos, y con al menos una letra o un número.
         priority:
           allOf:
             - $ref: '#/components/schemas/Priority'
@@ -386,7 +404,7 @@ components:
     # ---------- Entregas ----------
     Delivery:
       type: object
-      description: Entrega de un pedido. Cada pedido tiene a lo más una.
+      description: Entrega de un pedido. Cada pedido tiene como máximo una.
       required: [_id, order, driver, status, priority, createdAt, updatedAt]
       properties:
         _id:
@@ -394,10 +412,7 @@ components:
         order:
           $ref: '#/components/schemas/OrderSummary'
         driver:
-          allOf:
-            - $ref: '#/components/schemas/UserSummary'
-          nullable: true
-          description: Repartidor asignado; `null` mientras la entrega está `pending`.
+          $ref: '#/components/schemas/DeliveryDriver'
         status:
           $ref: '#/components/schemas/DeliveryStatus'
         priority:
@@ -465,7 +480,7 @@ components:
     # ---------- Productos ----------
     Product:
       type: object
-      required: [_id, name, price, stock, status, createdAt, updatedAt]
+      required: [_id, name, description, price, stock, status, createdAt, updatedAt]
       properties:
         _id:
           $ref: '#/components/schemas/ObjectId'
@@ -473,9 +488,10 @@ components:
           type: string
         description:
           type: string
+          description: Texto vacío si el producto se creó sin descripción.
         price:
           type: number
-          format: float
+          format: double
         stock:
           type: integer
         status:
@@ -510,7 +526,7 @@ components:
           maxLength: 500
         price:
           type: number
-          format: float
+          format: double
           minimum: 0
         stock:
           type: integer
@@ -524,7 +540,7 @@ components:
 
     ProductUpdate:
       type: object
-      description: Campos que se pueden modificar; hay que enviar al menos uno.
+      description: Campos que se pueden modificar; hay que enviar al menos uno de ellos. Cualquier otro campo se ignora.
       minProperties: 1
       properties:
         name:
@@ -536,7 +552,7 @@ components:
           maxLength: 500
         price:
           type: number
-          format: float
+          format: double
           minimum: 0
         stock:
           type: integer
@@ -601,7 +617,7 @@ components:
           type: string
         total:
           type: number
-          format: float
+          format: double
         status:
           $ref: '#/components/schemas/OrderStatus'
         priority:
@@ -625,9 +641,10 @@ components:
         order:
           $ref: '#/components/schemas/ObjectId'
         driver:
-          allOf:
-            - $ref: '#/components/schemas/ObjectId'
+          type: string
           nullable: true
+          pattern: '^[0-9a-fA-F]{24}$'
+          description: Identificador inventado de un repartidor, o `null` si la entrega queda `pending`.
         status:
           $ref: '#/components/schemas/DeliveryStatus'
         priority:
@@ -637,6 +654,36 @@ components:
         driver: be698bde64d84d35ae1ede4f
         status: assigned
         priority: high
+
+    MockUserListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessResponse'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items:
+                $ref: '#/components/schemas/MockUser'
+
+    MockOrderListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessResponse'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items:
+                $ref: '#/components/schemas/MockOrder'
+
+    MockDeliveryListResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessResponse'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items:
+                $ref: '#/components/schemas/MockDelivery'
 
     MockAmounts:
       type: object
@@ -722,8 +769,60 @@ components:
       example: 2
 
   responses:
+    InvalidId:
+      description: El identificador de la ruta no tiene formato válido, o la ruta está mal codificada.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            INVALID_ID:
+              $ref: '#/components/examples/INVALID_ID'
+            BAD_REQUEST:
+              $ref: '#/components/examples/BAD_REQUEST'
+
+    InvalidMockAmount:
+      description: '`qty` no es un entero entre 1 y 100.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            INVALID_MOCK_AMOUNT:
+              $ref: '#/components/examples/INVALID_MOCK_AMOUNT'
+
+    PayloadTooLarge:
+      description: El cuerpo de la petición supera los 100 KB.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            PAYLOAD_TOO_LARGE:
+              $ref: '#/components/examples/PAYLOAD_TOO_LARGE'
+
+    UnsupportedMediaType:
+      description: El cuerpo viene en una codificación de caracteres o de compresión que la API no soporta.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            UNSUPPORTED_MEDIA_TYPE:
+              $ref: '#/components/examples/UNSUPPORTED_MEDIA_TYPE'
+
+    InternalError:
+      description: Falla inesperada del servidor. Este endpoint no usa la base de datos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            INTERNAL_SERVER_ERROR:
+              $ref: '#/components/examples/INTERNAL_SERVER_ERROR'
+
     ServerError:
-      description: Falla del servidor. La respuesta no incluye detalles internos; quedan en el registro del servidor.
+      description: Falla del servidor o de la base de datos. La respuesta no incluye detalles internos; quedan en el registro del servidor.
       content:
         application/json:
           schema:
@@ -734,7 +833,8 @@ components:
             DATABASE_ERROR:
               $ref: '#/components/examples/DATABASE_ERROR'
 
-  # Un ejemplo por cada código del diccionario de errores (src/errors/dictionary.js).
+  # Ejemplos de error, con los códigos del diccionario (src/errors/dictionary.js). ROUTE_NOT_FOUND
+  # no está aquí: ningún endpoint lo devuelve, así que se explica en la descripción general.
   examples:
     VALIDATION_ERROR:
       summary: Datos inválidos
@@ -755,7 +855,7 @@ components:
         error: INVALID_JSON
         message: El cuerpo de la petición no es un JSON válido
     BAD_REQUEST:
-      summary: Petición que no se puede leer
+      summary: Ruta mal codificada (por ejemplo, un % incompleto)
       value:
         status: error
         error: BAD_REQUEST
@@ -772,12 +872,6 @@ components:
         status: error
         error: UNSUPPORTED_MEDIA_TYPE
         message: La codificación del cuerpo de la petición no está soportada
-    ROUTE_NOT_FOUND:
-      summary: Ruta inexistente
-      value:
-        status: error
-        error: ROUTE_NOT_FOUND
-        message: La ruta solicitada no existe
     PRODUCT_NOT_FOUND:
       summary: Producto inexistente o eliminado
       value:

@@ -3,6 +3,7 @@ paths:
     get:
       tags: [Logger]
       summary: Probar los niveles del logger
+      operationId: testLogger
       description: |
         Herramienta de validación, **no una funcionalidad del negocio**. Genera un mensaje de log
         por cada nivel (`debug`, `http`, `info`, `warning`, `error` y `fatal`) para comprobar la
@@ -19,4 +20,4 @@ paths:
                 status: success
                 message: Logs generados correctamente
         '500':
-          $ref: '#/components/responses/ServerError'
+          $ref: '#/components/responses/InternalError'

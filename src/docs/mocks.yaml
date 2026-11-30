@@ -6,6 +6,7 @@ paths:
     get:
       tags: [Mocks]
       summary: Ver usuarios de prueba (sin guardar)
+      operationId: previewMockUsers
       description: 'Genera clientes y repartidores simulados: cerca del 30 % son repartidores (`role: driver`).'
       parameters:
         - $ref: '#/components/parameters/MockQuantity'
@@ -15,31 +16,18 @@ paths:
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    properties:
-                      payload:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/MockUser'
+                $ref: '#/components/schemas/MockUserListResponse'
         '400':
-          description: '`qty` no es un entero entre 1 y 100.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_MOCK_AMOUNT:
-                  $ref: '#/components/examples/INVALID_MOCK_AMOUNT'
+          $ref: '#/components/responses/InvalidMockAmount'
         '500':
-          $ref: '#/components/responses/ServerError'
+          $ref: '#/components/responses/InternalError'
 
   /api/mocks/drivers:
     get:
       tags: [Mocks]
       summary: Ver repartidores de prueba (sin guardar)
-      description: Genera solo repartidores simulados.
+      operationId: previewMockDrivers
+      description: 'Genera solo repartidores simulados (`role: driver`).'
       parameters:
         - $ref: '#/components/parameters/MockQuantity'
       responses:
@@ -48,31 +36,26 @@ paths:
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    properties:
-                      payload:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/MockUser'
+                $ref: '#/components/schemas/MockUserListResponse'
+              example:
+                status: success
+                payload:
+                  - firstName: Diego
+                    lastName: Rojas Pino
+                    email: diego.rojas.pino.3fa9c1@test.com
+                    role: driver
+                    isAvailable: true
         '400':
-          description: '`qty` no es un entero entre 1 y 100.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_MOCK_AMOUNT:
-                  $ref: '#/components/examples/INVALID_MOCK_AMOUNT'
+          $ref: '#/components/responses/InvalidMockAmount'
         '500':
-          $ref: '#/components/responses/ServerError'
+          $ref: '#/components/responses/InternalError'
 
   /api/mocks/orders:
     get:
       tags: [Mocks]
       summary: Ver pedidos de prueba (sin guardar)
-      description: Genera pedidos simulados de 1 a 3 items, con el total calculado y estado `created`.
+      operationId: previewMockOrders
+      description: 'Genera pedidos simulados de 1 a 3 items, con el total calculado y estado `created`.'
       parameters:
         - $ref: '#/components/parameters/MockQuantity'
       responses:
@@ -81,64 +64,38 @@ paths:
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    properties:
-                      payload:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/MockOrder'
+                $ref: '#/components/schemas/MockOrderListResponse'
         '400':
-          description: '`qty` no es un entero entre 1 y 100.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_MOCK_AMOUNT:
-                  $ref: '#/components/examples/INVALID_MOCK_AMOUNT'
+          $ref: '#/components/responses/InvalidMockAmount'
         '500':
-          $ref: '#/components/responses/ServerError'
+          $ref: '#/components/responses/InternalError'
 
   /api/mocks/deliveries:
     get:
       tags: [Mocks]
       summary: Ver entregas de prueba (sin guardar)
+      operationId: previewMockDeliveries
       description: 'Genera entregas simuladas; las que no alcanzan repartidor quedan `pending` y con `driver: null`.'
       parameters:
         - $ref: '#/components/parameters/MockQuantity'
       responses:
         '200':
-          description: Entregas simulados. No se guardan en la base de datos.
+          description: Entregas simuladas. No se guardan en la base de datos.
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    properties:
-                      payload:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/MockDelivery'
+                $ref: '#/components/schemas/MockDeliveryListResponse'
         '400':
-          description: '`qty` no es un entero entre 1 y 100.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_MOCK_AMOUNT:
-                  $ref: '#/components/examples/INVALID_MOCK_AMOUNT'
+          $ref: '#/components/responses/InvalidMockAmount'
         '500':
-          $ref: '#/components/responses/ServerError'
+          $ref: '#/components/responses/InternalError'
 
   /api/mocks/mockingusers:
     get:
       tags: [Mocks]
-      summary: Ver usuarios de prueba (nombre de ruta del curso)
-      description: Equivale a `GET /api/mocks/users`. Sin `qty` devuelve 50 usuarios.
+      summary: Ver usuarios de prueba (alias de /api/mocks/users)
+      operationId: previewMockingUsers
+      description: 'Equivale a `GET /api/mocks/users`. Sin `qty` devuelve 50 usuarios.'
       parameters:
         - $ref: '#/components/parameters/MockQuantity'
       responses:
@@ -147,31 +104,18 @@ paths:
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    properties:
-                      payload:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/MockUser'
+                $ref: '#/components/schemas/MockUserListResponse'
         '400':
-          description: '`qty` no es un entero entre 1 y 100.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_MOCK_AMOUNT:
-                  $ref: '#/components/examples/INVALID_MOCK_AMOUNT'
+          $ref: '#/components/responses/InvalidMockAmount'
         '500':
-          $ref: '#/components/responses/ServerError'
+          $ref: '#/components/responses/InternalError'
 
   /api/mocks/mockingorders:
     get:
       tags: [Mocks]
-      summary: Ver pedidos de prueba (nombre de ruta del curso)
-      description: Equivale a `GET /api/mocks/orders`. Sin `qty` devuelve 50 pedidos.
+      summary: Ver pedidos de prueba (alias de /api/mocks/orders)
+      operationId: previewMockingOrders
+      description: 'Equivale a `GET /api/mocks/orders`. Sin `qty` devuelve 50 pedidos.'
       parameters:
         - $ref: '#/components/parameters/MockQuantity'
       responses:
@@ -180,30 +124,17 @@ paths:
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessResponse'
-                  - type: object
-                    properties:
-                      payload:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/MockOrder'
+                $ref: '#/components/schemas/MockOrderListResponse'
         '400':
-          description: '`qty` no es un entero entre 1 y 100.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_MOCK_AMOUNT:
-                  $ref: '#/components/examples/INVALID_MOCK_AMOUNT'
+          $ref: '#/components/responses/InvalidMockAmount'
         '500':
-          $ref: '#/components/responses/ServerError'
+          $ref: '#/components/responses/InternalError'
 
   /api/mocks/seed:
     post:
       tags: [Mocks]
       summary: Insertar usuarios de prueba
+      operationId: seedMockUsers
       description: |
         Inserta en MongoDB la cantidad de usuarios indicada (clientes y repartidores). Todos quedan
         con la contraseña `coder123`, guardada como hash.
@@ -230,14 +161,7 @@ paths:
                       payload:
                         $ref: '#/components/schemas/MockLoadSummary'
         '400':
-          description: '`qty` falta o no es un entero entre 1 y 100 (negativo, texto, decimal).'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_MOCK_AMOUNT:
-                  $ref: '#/components/examples/INVALID_MOCK_AMOUNT'
+          $ref: '#/components/responses/InvalidMockAmount'
         '500':
           description: La base de datos falló durante la carga, u otra falla del servidor.
           content:
@@ -254,6 +178,7 @@ paths:
     post:
       tags: [Mocks]
       summary: Insertar usuarios, pedidos y entregas relacionados
+      operationId: generateMockData
       description: |
         Inserta en este orden: usuarios, pedidos y entregas. Cada pedido se asocia a un cliente (de
         esta carga o, si no se piden usuarios, de los que ya existan) y cada entrega a un pedido
@@ -305,6 +230,10 @@ paths:
                     message: users debe ser un número entero entre 0 y 100
                 INVALID_JSON:
                   $ref: '#/components/examples/INVALID_JSON'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '500':
           description: La base de datos falló durante la carga, u otra falla del servidor.
           content:

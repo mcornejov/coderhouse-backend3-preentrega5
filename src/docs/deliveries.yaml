@@ -3,6 +3,7 @@ paths:
     get:
       tags: [Deliveries]
       summary: Listar entregas
+      operationId: listDeliveries
       description: Devuelve hasta 100 entregas, de la más nueva a la más antigua, con el resumen de su pedido y de su repartidor.
       parameters:
         - name: status
@@ -32,6 +33,7 @@ paths:
     post:
       tags: [Deliveries]
       summary: Asignar un repartidor a un pedido
+      operationId: assignDelivery
       description: |
         Crea la entrega de un pedido en estado `created` (o completa la que estaba `pending`) y se
         la asigna a un repartidor disponible. El repartidor pasa a no disponible y el pedido, a
@@ -100,6 +102,10 @@ paths:
                   $ref: '#/components/examples/ORDER_ALREADY_DELIVERED'
                 ORDER_ALREADY_CANCELLED:
                   $ref: '#/components/examples/ORDER_ALREADY_CANCELLED'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -109,6 +115,8 @@ paths:
     get:
       tags: [Deliveries]
       summary: Obtener una entrega
+      operationId: getDelivery
+      description: Devuelve una entrega por su identificador, con el resumen de su pedido y de su repartidor.
       responses:
         '200':
           description: Entrega solicitada, con el resumen de su pedido y de su repartidor.
@@ -117,14 +125,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/DeliveryResponse'
         '400':
-          description: El identificador no tiene formato válido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_ID:
-                  $ref: '#/components/examples/INVALID_ID'
+          $ref: '#/components/responses/InvalidId'
         '404':
           description: No existe una entrega con ese identificador.
           content:

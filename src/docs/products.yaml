@@ -3,6 +3,7 @@ paths:
     get:
       tags: [Products]
       summary: Listar productos
+      operationId: listProducts
       description: Por defecto devuelve solo los productos disponibles. Nunca incluye los eliminados.
       parameters:
         - name: status
@@ -38,6 +39,7 @@ paths:
     post:
       tags: [Products]
       summary: Crear un producto
+      operationId: createProduct
       description: El estado se calcula a partir del stock (`available` si es mayor que 0); si el cuerpo trae `status`, se ignora.
       requestBody:
         required: true
@@ -67,6 +69,10 @@ paths:
                     message: 'Faltan campos obligatorios: price'
                 INVALID_JSON:
                   $ref: '#/components/examples/INVALID_JSON'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '500':
           $ref: '#/components/responses/ServerError'
 
@@ -76,6 +82,8 @@ paths:
     get:
       tags: [Products]
       summary: Obtener un producto
+      operationId: getProduct
+      description: Devuelve un producto por su identificador. Un producto eliminado responde 404.
       responses:
         '200':
           description: Producto solicitado.
@@ -84,14 +92,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProductResponse'
         '400':
-          description: El identificador no tiene formato válido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_ID:
-                  $ref: '#/components/examples/INVALID_ID'
+          $ref: '#/components/responses/InvalidId'
         '404':
           description: El producto no existe o fue eliminado.
           content:
@@ -106,6 +107,7 @@ paths:
     put:
       tags: [Products]
       summary: Actualizar un producto
+      operationId: updateProduct
       description: Modifica los campos enviados. Si cambia el stock, el estado se recalcula.
       requestBody:
         required: true
@@ -135,6 +137,8 @@ paths:
                     message: 'Debes enviar al menos un campo para actualizar: name, description, price, stock'
                 INVALID_ID:
                   $ref: '#/components/examples/INVALID_ID'
+                BAD_REQUEST:
+                  $ref: '#/components/examples/BAD_REQUEST'
                 INVALID_JSON:
                   $ref: '#/components/examples/INVALID_JSON'
         '404':
@@ -146,11 +150,16 @@ paths:
               examples:
                 PRODUCT_NOT_FOUND:
                   $ref: '#/components/examples/PRODUCT_NOT_FOUND'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '500':
           $ref: '#/components/responses/ServerError'
     delete:
       tags: [Products]
       summary: Eliminar un producto
+      operationId: deleteProduct
       description: Borrado lógico. El producto deja de aparecer en todas las consultas.
       responses:
         '200':
@@ -160,14 +169,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProductResponse'
         '400':
-          description: El identificador no tiene formato válido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              examples:
-                INVALID_ID:
-                  $ref: '#/components/examples/INVALID_ID'
+          $ref: '#/components/responses/InvalidId'
         '404':
           description: El producto no existe o ya fue eliminado.
           content:
