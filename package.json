@@ -1,0 +1,50 @@
+{
+  "name": "coderhouse-backend3-preentrega4",
+  "version": "0.4.0",
+  "description": "ShipNow API (Backend III, pre-entrega 4): API de logística con Express y MongoDB en capas, con logging centralizado con Winston (niveles propios, archivo de errores con rotación diaria y endpoint de prueba), manejo centralizado de errores y módulo de mocking.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "mocha \"tests/**/*.test.js\""
+  },
+  "keywords": [
+    "nodejs",
+    "express",
+    "mongodb",
+    "mongoose",
+    "esm",
+    "arquitectura-en-capas",
+    "repository",
+    "dotenv",
+    "logistica",
+    "mocking",
+    "faker",
+    "manejo-de-errores",
+    "logging",
+    "winston",
+    "backend"
+  ],
+  "author": "mcornejov",
+  "license": "ISC",
+  "packageManager": "pnpm@11.0.9",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "dependencies": {
+    "@faker-js/faker": "^10.6.0",
+    "bcrypt": "^6.0.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.1",
+    "winston": "^3.19.0",
+    "winston-daily-rotate-file": "^5.0.0"
+  },
+  "devDependencies": {
+    "chai": "^6.3.0",
+    "mocha": "^12.0.3",
+    "mongodb-memory-server": "^11.4.0",
+    "supertest": "^7.3.2"
+  }
+}
