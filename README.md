@@ -62,13 +62,13 @@ valor inválido, la aplicación informa qué corregir, no arranca y termina con 
 
 Con el servidor levantado (`pnpm start`):
 
-| Ruta | Qué entrega |
+| Ruta | Qué muestra |
 |---|---|
 | <http://localhost:8080/api/docs> | **Swagger UI**: la documentación interactiva, con el botón *Try it out* para ejecutar cada endpoint |
 | <http://localhost:8080/api/docs.json> | La misma especificación OpenAPI 3 en JSON, para importarla en otras herramientas |
 
-Conviene abrirla con `localhost` y no con `127.0.0.1`: las pruebas de *Try it out* se envían al
-servidor que declara la documentación, `http://localhost:<PORT>`.
+Las pruebas de *Try it out* se envían al mismo servidor que sirve la página, así que funcionan con
+cualquier dirección o puerto con que se haya abierto.
 
 ### Qué está documentado
 
@@ -85,9 +85,10 @@ Los 27 endpoints de la API, agrupados por módulo (tag):
 | **General** | `GET /` (bienvenida) |
 
 Cada endpoint indica método, ruta, descripción, parámetros de ruta y de consulta, cuerpo esperado,
-respuesta exitosa y cada respuesta de error con el código que la API devuelve de verdad. La
-descripción general agrega los errores comunes a todos (ruta inexistente, JSON inválido, cuerpo
-demasiado grande). La API no tiene autenticación, así que no se documenta ningún error 401.
+respuesta exitosa con un ejemplo y cada respuesta de error con el código que la API devuelve de
+verdad. La descripción general explica el formato de las respuestas y los errores comunes a todos
+los endpoints (ruta inexistente, JSON inválido, cuerpo demasiado grande). La API no tiene
+autenticación, así que no se documenta ningún error 401.
 
 ### Schemas reutilizables
 
@@ -103,9 +104,11 @@ Están en `components` y los endpoints los referencian con `$ref` en vez de repe
 | Respuesta exitosa | `SuccessResponse` (`{ status, payload }`) y `MessageResponse` (`{ status, message }`) |
 | Respuesta de error | `ErrorResponse` (`{ status, error, message }`) |
 
-También son reutilizables los parámetros de ruta (`UserId`, `OrderId`, …), los valores permitidos
-(`UserRole`, `OrderStatus`, `DeliveryStatus`, `Priority`) y un ejemplo por cada uno de los 26 códigos
-del diccionario de errores.
+También son reutilizables `ObjectId`, los valores permitidos (`UserRole`, `OrderStatus`,
+`DeliveryStatus`, `Priority`, `ProductStatus`), las envolturas que combinan `SuccessResponse` con
+cada entidad (`UserResponse`, `UserListResponse`, …), los parámetros (`UserId`, `OrderId`, …), las
+respuestas de error que se repiten (`InvalidId`, `ServerError`, …) y los ejemplos de error, que usan
+los códigos del diccionario de errores.
 
 ### Cómo está organizada
 
@@ -118,8 +121,10 @@ La configuración de Swagger está separada de las rutas: los routers no contien
 | [`src/docs/schemas.yaml`](src/docs/schemas.yaml) | Schemas, parámetros, respuestas y ejemplos de error reutilizables |
 | `src/docs/users.yaml`, `orders.yaml`, `deliveries.yaml`, `products.yaml`, `mocks.yaml`, `logger.yaml`, `general.yaml` | Los endpoints de cada módulo |
 
-La interfaz se sirve con `swagger-ui-express`. La versión que muestra es la de `package.json` y el
-servidor local usa el puerto de `PORT`.
+La interfaz se sirve con `swagger-ui-express`. La versión que muestra es la de `package.json`, y como
+servidores declara el propio (una URL relativa) y el local con el puerto de `PORT`. Una dependencia
+de Swagger UI trae un script de instalación que envía estadísticas de uso: el proyecto lo deja
+desactivado (`scarfSettings` en `package.json` y `allowBuilds` en `pnpm-workspace.yaml`).
 
 ### La documentación refleja la API real
 
@@ -128,13 +133,15 @@ Una documentación desactualizada confunde más de lo que ayuda, así que
 
 - La especificación es OpenAPI 3 válida y todas sus referencias existen.
 - Las rutas documentadas son exactamente las que declaran los routers: ni falta ni sobra ninguna.
-- Cada ejemplo de error usa un código del diccionario ([`src/errors/dictionary.js`](src/errors/dictionary.js))
-  y está bajo el mismo status HTTP con que ese error se responde.
-- Las respuestas reales, exitosas y de error, se validan contra el schema documentado para su
-  endpoint y su status, y los modelos no devuelven campos sin documentar.
+- Cada error documentado (salvo las fallas internas del servidor, que no se pueden provocar desde
+  fuera) se reproduce con una petición real y debe responder con ese status, ese código
+  ([`src/errors/dictionary.js`](src/errors/dictionary.js)) y el formato de error común. Si se
+  documenta un error sin su caso de prueba, el test falla.
+- Las respuestas exitosas reales se validan contra el schema de su endpoint, sin aceptar campos sin
+  documentar, y los cuerpos de ejemplo se envían tal cual para comprobar que la API los acepta.
 
 Con `NODE_ENV=production` el router de datos de prueba no se monta; por eso, en ese entorno el tag
-**Mocks** y sus rutas tampoco aparecen en la documentación.
+**Mocks**, sus rutas y sus schemas tampoco aparecen en la documentación.
 
 ## Cómo probar los endpoints desde Swagger
 
@@ -160,11 +167,21 @@ Para ver los errores documentados, sobre los mismos datos:
 | El mismo endpoint con `{ "status": "delivered" }` (el pedido está `picked_up`) | `409 INVALID_STATUS_TRANSITION` |
 | `POST /api/deliveries` otra vez con el mismo pedido | `409 DELIVERY_ALREADY_ASSIGNED` |
 | `GET /api/orders/{oid}` con `665f4d0a8f9a1b001234abcd` | `404 ORDER_NOT_FOUND` |
-| `GET /api/orders/{oid}` con `abc` | `400 INVALID_ID` |
-| `POST /api/mocks/seed` con `qty` = `-5` | `400 INVALID_MOCK_AMOUNT` |
+| `POST /api/mocks/generateData` con `{ "users": -5 }` | `400 INVALID_MOCK_AMOUNT` |
 | `DELETE /api/users/{uid}` con el `_id` del cliente | `409 USER_HAS_RELATED_DATA` |
 
-**Logger → `GET /loggerTest`** responde `200` y deja un mensaje por nivel en la consola del servidor.
+Swagger UI valida en el navegador los parámetros de ruta y de consulta (el formato del identificador,
+el rango de `qty`): si no cumplen, marca el campo en rojo y no envía la petición. Para ver cómo
+responde la API en esos casos hay que llamarla sin la interfaz:
+
+```bash
+curl http://localhost:8080/api/orders/abc                   # 400 INVALID_ID
+curl -X POST "http://localhost:8080/api/mocks/seed?qty=-5"  # 400 INVALID_MOCK_AMOUNT
+```
+
+**Logger → `GET /loggerTest`** responde `200` y deja en la consola del servidor un mensaje por cada
+nivel que el entorno registra: los seis con `NODE_ENV=development` y cuatro, desde `info`, con
+`production`.
 
 ## Logging
 
@@ -196,8 +213,10 @@ Todo error responde con la misma estructura y el status HTTP que corresponde:
 
 Los services lanzan un `AppError` creado a partir del diccionario de
 [`src/errors/dictionary.js`](src/errors/dictionary.js) y el middleware global es el único que arma
-la respuesta y registra el error. Con `NODE_ENV=development` la respuesta agrega `details`. La
-documentación de Swagger toma sus ejemplos de error de ese mismo diccionario.
+la respuesta y registra el error. Con `NODE_ENV=development` la respuesta puede traer además
+`details` (la lista de problemas de una validación o el mensaje técnico original). Los ejemplos de
+error de Swagger usan los códigos y status de ese mismo diccionario, y un test falla si dejan de
+coincidir.
 
 ## Arquitectura por capas
 
