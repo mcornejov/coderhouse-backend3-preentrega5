@@ -1,7 +1,14 @@
 import express from 'express';
+import swaggerUi from 'swagger-ui-express';
 import { config } from './config/index.js';
 import { buildApiRouter } from './routes/index.js';
 import loggerRouter from './routes/logger.router.js';
+import {
+  DOCS_JSON_PATH,
+  DOCS_PATH,
+  swaggerSpec,
+  swaggerUiOptions,
+} from './docs/swagger.config.js';
 import { createHttpLogger } from './middlewares/httpLogger.middleware.js';
 import { notFoundHandler } from './middlewares/notFound.middleware.js';
 import { createErrorHandler } from './middlewares/error.middleware.js';
@@ -25,6 +32,12 @@ app.get('/', (req, res) => {
 app.use('/api', buildApiRouter({ mocksEnabled: config.nodeEnv !== ENVIRONMENTS.PRODUCTION }));
 // La prueba del logger está en todos los entornos: permite comprobar qué niveles deja pasar cada uno
 app.use('/loggerTest', loggerRouter);
+
+// Documentación interactiva (Swagger UI) y la misma especificación en JSON
+app.get(DOCS_JSON_PATH, (req, res) => {
+  res.json(swaggerSpec);
+});
+app.use(DOCS_PATH, swaggerUi.serve, swaggerUi.setup(swaggerSpec, swaggerUiOptions));
 
 app.use(notFoundHandler);
 // El detalle técnico de un error solo se agrega a la respuesta en desarrollo

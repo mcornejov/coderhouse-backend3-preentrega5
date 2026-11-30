@@ -1,0 +1,18 @@
+paths:
+  /:
+    get:
+      tags: [General]
+      summary: Bienvenida
+      description: Permite comprobar que la API está en marcha.
+      responses:
+        '200':
+          description: Mensaje de bienvenida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+              example:
+                status: success
+                message: Bienvenido a ShipNow API
+        '500':
+          $ref: '#/components/responses/ServerError'
