@@ -1,0 +1,183 @@
+paths:
+  /api/orders:
+    get:
+      tags: [Orders]
+      summary: Listar pedidos
+      description: Devuelve hasta 100 pedidos, del más nuevo al más antiguo, cada uno con el resumen de su cliente.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Devuelve solo los pedidos en este estado.
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+      responses:
+        '200':
+          description: Lista de pedidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderListResponse'
+        '400':
+          description: El estado indicado en el filtro no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INVALID_ORDER_STATUS:
+                  $ref: '#/components/examples/INVALID_ORDER_STATUS'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Orders]
+      summary: Crear un pedido
+      description: |
+        Crea un pedido para un cliente existente (un usuario con rol `user`). La API calcula el
+        `total` a partir de los items y deja el pedido en estado `created`; si el cuerpo trae
+        `total` o `status`, se ignoran.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderInput'
+      responses:
+        '201':
+          description: Pedido creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          description: Faltan los items, falta la dirección, algún dato es inválido, el cliente no tiene rol `user` o el cuerpo no es JSON válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                ORDER_ITEMS_REQUIRED:
+                  $ref: '#/components/examples/ORDER_ITEMS_REQUIRED'
+                VALIDATION_ERROR:
+                  $ref: '#/components/examples/VALIDATION_ERROR'
+                INVALID_USER_ROLE:
+                  summary: El cliente indicado no tiene rol user
+                  value:
+                    status: error
+                    error: INVALID_USER_ROLE
+                    message: Solo un usuario con rol user puede ser el cliente de un pedido
+                INVALID_JSON:
+                  $ref: '#/components/examples/INVALID_JSON'
+        '404':
+          description: El cliente indicado no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                USER_NOT_FOUND:
+                  summary: Cliente inexistente
+                  value:
+                    status: error
+                    error: USER_NOT_FOUND
+                    message: No se encontró el usuario indicado para crear el pedido
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/orders/{oid}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [Orders]
+      summary: Obtener un pedido
+      responses:
+        '200':
+          description: Pedido solicitado, con el resumen de su cliente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          description: El identificador no tiene formato válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INVALID_ID:
+                  $ref: '#/components/examples/INVALID_ID'
+        '404':
+          description: No existe un pedido con ese identificador.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                ORDER_NOT_FOUND:
+                  $ref: '#/components/examples/ORDER_NOT_FOUND'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/orders/{oid}/status:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    patch:
+      tags: [Orders]
+      summary: Cambiar el estado de un pedido
+      description: |
+        Cambios permitidos: `created` → `cancelled`; `assigned` → `picked_up` o `cancelled`;
+        `picked_up` → `in_transit`; `in_transit` → `delivered`. El paso a `assigned` no se hace
+        aquí: ocurre al asignar un repartidor con `POST /api/deliveries`.
+
+        La entrega del pedido se actualiza junto con él y, cuando el pedido se entrega o se
+        cancela, su repartidor vuelve a quedar disponible.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderStatusUpdate'
+      responses:
+        '200':
+          description: Pedido con su nuevo estado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          description: Identificador inválido, estado inexistente o ausente, o cuerpo que no es JSON válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INVALID_ORDER_STATUS:
+                  $ref: '#/components/examples/INVALID_ORDER_STATUS'
+                INVALID_ID:
+                  $ref: '#/components/examples/INVALID_ID'
+                INVALID_JSON:
+                  $ref: '#/components/examples/INVALID_JSON'
+        '404':
+          description: No existe un pedido con ese identificador.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                ORDER_NOT_FOUND:
+                  $ref: '#/components/examples/ORDER_NOT_FOUND'
+        '409':
+          description: El estado existe, pero el pedido no puede pasar a él desde su estado actual.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INVALID_STATUS_TRANSITION:
+                  $ref: '#/components/examples/INVALID_STATUS_TRANSITION'
+                ORDER_ALREADY_DELIVERED:
+                  $ref: '#/components/examples/ORDER_ALREADY_DELIVERED'
+                ORDER_ALREADY_CANCELLED:
+                  $ref: '#/components/examples/ORDER_ALREADY_CANCELLED'
+        '500':
+          $ref: '#/components/responses/ServerError'
