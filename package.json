@@ -34,6 +34,9 @@
   "engines": {
     "node": ">=20.19.0"
   },
+  "scarfSettings": {
+    "enabled": false
+  },
   "dependencies": {
     "@faker-js/faker": "^10.6.0",
     "bcrypt": "^6.0.0",
