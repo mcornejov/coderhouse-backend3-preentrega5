@@ -57,6 +57,21 @@ describe('Arquitectura por capas', () => {
     expect(conWinston).to.deep.equal(['config/logger.config.js']);
   });
 
+  it('la configuración de Swagger está separada de las rutas', () => {
+    const que = (paquete) =>
+      archivos
+        .filter((archivo) => importaciones(archivo).includes(paquete))
+        .map((archivo) => archivo.nombre);
+
+    // La especificación se arma en un solo módulo y la aplicación solo la monta
+    expect(que('swagger-jsdoc')).to.deep.equal(['docs/swagger.config.js']);
+    expect(que('swagger-ui-express')).to.deep.equal(['app.js']);
+    for (const archivo of [...deCapa('routes'), ...deCapa('controllers'), ...deCapa('services')]) {
+      expect(importaciones(archivo).filter((ruta) => ruta.includes('/docs/')), archivo.nombre).to.be.empty;
+      expect(archivo.contenido, archivo.nombre).to.not.include('@swagger');
+    }
+  });
+
   it('no quedan mensajes sueltos en la consola: todo registro pasa por el logger', () => {
     const conConsola = archivos
       .filter((archivo) => /\bconsole\.\w+\(/.test(archivo.contenido))
