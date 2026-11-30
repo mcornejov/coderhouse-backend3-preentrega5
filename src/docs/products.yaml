@@ -1,0 +1,181 @@
+paths:
+  /api/products:
+    get:
+      tags: [Products]
+      summary: Listar productos
+      description: Por defecto devuelve solo los productos disponibles. Nunca incluye los eliminados.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: '`available` (por defecto), `out_of_stock` o `all` para ver ambos.'
+          schema:
+            type: string
+            enum: [available, out_of_stock, all]
+            default: available
+      responses:
+        '200':
+          description: Lista de productos (hasta 100).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListResponse'
+        '400':
+          description: El valor del filtro no es válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                VALIDATION_ERROR:
+                  summary: Filtro inválido
+                  value:
+                    status: error
+                    error: VALIDATION_ERROR
+                    message: 'El filtro status debe ser uno de: available, out_of_stock, all'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Products]
+      summary: Crear un producto
+      description: El estado se calcula a partir del stock (`available` si es mayor que 0); si el cuerpo trae `status`, se ignora.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '201':
+          description: Producto creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          description: Falta un campo obligatorio, algún valor es inválido o el cuerpo no es JSON válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                VALIDATION_ERROR:
+                  summary: Falta un campo obligatorio
+                  value:
+                    status: error
+                    error: VALIDATION_ERROR
+                    message: 'Faltan campos obligatorios: price'
+                INVALID_JSON:
+                  $ref: '#/components/examples/INVALID_JSON'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/products/{pid}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [Products]
+      summary: Obtener un producto
+      responses:
+        '200':
+          description: Producto solicitado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          description: El identificador no tiene formato válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INVALID_ID:
+                  $ref: '#/components/examples/INVALID_ID'
+        '404':
+          description: El producto no existe o fue eliminado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                PRODUCT_NOT_FOUND:
+                  $ref: '#/components/examples/PRODUCT_NOT_FOUND'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Products]
+      summary: Actualizar un producto
+      description: Modifica los campos enviados. Si cambia el stock, el estado se recalcula.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUpdate'
+      responses:
+        '200':
+          description: Producto actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          description: Identificador inválido, ningún campo modificable, valor inválido o cuerpo que no es JSON válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                VALIDATION_ERROR:
+                  summary: Ningún campo modificable
+                  value:
+                    status: error
+                    error: VALIDATION_ERROR
+                    message: 'Debes enviar al menos un campo para actualizar: name, description, price, stock'
+                INVALID_ID:
+                  $ref: '#/components/examples/INVALID_ID'
+                INVALID_JSON:
+                  $ref: '#/components/examples/INVALID_JSON'
+        '404':
+          description: El producto no existe o fue eliminado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                PRODUCT_NOT_FOUND:
+                  $ref: '#/components/examples/PRODUCT_NOT_FOUND'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Products]
+      summary: Eliminar un producto
+      description: Borrado lógico. El producto deja de aparecer en todas las consultas.
+      responses:
+        '200':
+          description: Producto eliminado; se devuelven sus datos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          description: El identificador no tiene formato válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                INVALID_ID:
+                  $ref: '#/components/examples/INVALID_ID'
+        '404':
+          description: El producto no existe o ya fue eliminado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                PRODUCT_NOT_FOUND:
+                  $ref: '#/components/examples/PRODUCT_NOT_FOUND'
+        '500':
+          $ref: '#/components/responses/ServerError'
