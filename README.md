@@ -18,6 +18,11 @@ configuración de entorno y constantes).
 
 - [Cómo correr el proyecto](#cómo-correr-el-proyecto)
 - [Documentación con Swagger](#documentación-con-swagger)
+  - [Cómo acceder](#cómo-acceder)
+  - [Qué está documentado](#qué-está-documentado)
+  - [Schemas reutilizables](#schemas-reutilizables)
+  - [Cómo está organizada](#cómo-está-organizada)
+  - [La documentación refleja la API real](#la-documentación-refleja-la-api-real)
 - [Cómo probar los endpoints desde Swagger](#cómo-probar-los-endpoints-desde-swagger)
 - [Logging](#logging)
 - [Manejo de errores](#manejo-de-errores)
