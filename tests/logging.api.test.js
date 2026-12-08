@@ -109,6 +109,32 @@ describe('Registro de eventos de la API', () => {
   });
 
   describe('errores', () => {
+    it('un cuerpo que el cliente deja a medias queda como abortada, sin el aviso de un 400 que nadie recibió', async () => {
+      const servidor = app.listen(0);
+      await new Promise((resolve) => servidor.once('listening', resolve));
+      const cuerpo = JSON.stringify(validUser({ email: 'a.medias@test.com' }));
+
+      try {
+        const peticion = http.request({
+          port: servidor.address().port,
+          method: 'POST',
+          path: '/api/users?caso=a-medias',
+          headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(cuerpo) },
+        });
+        peticion.on('error', () => {});
+        // Llega el comienzo del JSON, pero nunca el resto
+        peticion.write(cuerpo.slice(0, Math.floor(cuerpo.length / 2)));
+        await waitFor(() => peticion.socket?.bytesWritten > 0);
+        peticion.destroy();
+
+        expect(await esperarHttp('POST /api/users?caso=a-medias abortada')).to.equal(true);
+        expect(mensajes('warning')).to.deep.equal([]);
+        expect(mensajes('error')).to.deep.equal([]);
+      } finally {
+        await new Promise((resolve) => servidor.close(resolve));
+      }
+    });
+
     it('una ruta inexistente queda como warning', async () => {
       await request(app).get('/api/noexiste');
 
