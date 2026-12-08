@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import request from 'supertest';
 import app from '../src/app.js';
 import DeliveryModel from '../src/models/delivery.model.js';
+import OrderModel from '../src/models/order.model.js';
 import UserModel from '../src/models/user.model.js';
 import { deliveriesRepository } from '../src/repositories/deliveries.repository.js';
 import { ordersRepository } from '../src/repositories/orders.repository.js';
@@ -43,6 +44,28 @@ describe('API de pedidos (creación y estados)', () => {
 
   const asignar = (orderId, driverId = repartidor._id) =>
     request(app).post('/api/deliveries').send({ order: orderId, driver: driverId });
+
+  /**
+   * Ejecuta `accion` con un método de un repository envuelto, para que otra petición ocurra en
+   * un punto exacto de la operación: `antes` de la llamada real o `despues` de ella.
+   */
+  async function conOtraPeticion(repository, metodo, { antes, despues }, accion) {
+    const original = repository[metodo];
+    let pendiente = true;
+    repository[metodo] = async (...argumentos) => {
+      const esPrimera = pendiente;
+      pendiente = false;
+      if (esPrimera) await antes?.();
+      const resultado = await original.apply(repository, argumentos);
+      if (esPrimera) await despues?.();
+      return resultado;
+    };
+    try {
+      return await accion();
+    } finally {
+      repository[metodo] = original;
+    }
+  }
 
   describe('POST /api/orders', () => {
     it('crea el pedido en estado created y calcula el total a partir de los items', async () => {
@@ -114,6 +137,20 @@ describe('API de pedidos (creación y estados)', () => {
     it('responde 400 INVALID_USER_ROLE si el cliente indicado es un repartidor', async () => {
       const response = await request(app).post('/api/orders').send(validOrder(repartidor._id));
       expectError(response, 400, 'INVALID_USER_ROLE');
+    });
+
+    it('si el cliente cambia de rol mientras se crea el pedido, responde 400 INVALID_USER_ROLE y el pedido no queda', async () => {
+      const cambiarRol = async () =>
+        expect(
+          (await request(app).put(`/api/users/${cliente._id}`).send({ role: USER_ROLES.DRIVER })).status,
+        ).to.equal(200);
+
+      const response = await conOtraPeticion(ordersRepository, 'create', { antes: cambiarRol }, () =>
+        request(app).post('/api/orders').send(validOrder(cliente._id)),
+      );
+
+      expectError(response, 400, 'INVALID_USER_ROLE');
+      expect(await OrderModel.countDocuments()).to.equal(0);
     });
   });
 
@@ -215,6 +252,23 @@ describe('API de pedidos (creación y estados)', () => {
         DELIVERY_STATUS.CANCELLED,
       );
       expect((await UserModel.findById(repartidor._id)).isAvailable).to.equal(true);
+    });
+
+    it('de dos cancelaciones simultáneas, la que llega tarde responde 409 ORDER_ALREADY_CANCELLED', async () => {
+      const pedido = await crearPedido(cliente._id);
+      const cancelar = () => cambiarEstado(pedido._id, ORDER_STATUS.CANCELLED);
+
+      // La otra cancelación se completa entre la lectura y la escritura de esta
+      let primera;
+      const segunda = await conOtraPeticion(
+        ordersRepository,
+        'updateStatus',
+        { antes: async () => { primera = await cancelar(); } },
+        cancelar,
+      );
+
+      expect(primera.status).to.equal(200);
+      expectError(segunda, 409, 'ORDER_ALREADY_CANCELLED');
     });
   });
 
