@@ -111,13 +111,16 @@ export class OrdersRepository {
   }
 
   /**
-   * Cambia el estado de varios pedidos.
+   * Cambia el estado de varios pedidos. Solo cambia los que siguen en el estado esperado.
    * @param {Array<string|object>} ids
-   * @param {string} status
+   * @param {{ from: string, to: string }} estados estado en que deben estar y estado en que quedan
    * @returns {Promise<number>} cantidad de pedidos modificados
    */
-  async setStatus(ids, status) {
-    const resultado = await this.#model.updateMany({ _id: { $in: ids } }, { $set: { status } });
+  async setStatus(ids, { from, to }) {
+    const resultado = await this.#model.updateMany(
+      { _id: { $in: ids }, status: from },
+      { $set: { status: to } },
+    );
     return resultado.modifiedCount;
   }
 }
