@@ -2,6 +2,7 @@ import { deliveriesRepository } from '../repositories/deliveries.repository.js';
 import { ordersRepository } from '../repositories/orders.repository.js';
 import { usersRepository } from '../repositories/users.repository.js';
 import {
+  DELIVERY_FINAL_STATUSES,
   DELIVERY_STATUS,
   DELIVERY_STATUS_FOR_ORDER,
   ORDER_STATUS,
@@ -92,21 +93,18 @@ export class DeliveriesService {
     if (NOT_ASSIGNABLE_ERRORS[pedido.status]) throw new AppError(NOT_ASSIGNABLE_ERRORS[pedido.status]);
     if (pedido.status !== ORDER_STATUS.CREATED) throw new AppError(ERRORS.DELIVERY_ALREADY_ASSIGNED);
 
-    const repartidor = await this.#users.getById(driverId);
-    if (!repartidor) throw new AppError(ERRORS.USER_NOT_FOUND, 'No se encontró el repartidor indicado');
-    if (repartidor.role !== USER_ROLES.DRIVER) {
-      throw new AppError(
-        ERRORS.INVALID_USER_ROLE,
-        `Solo un usuario con rol ${USER_ROLES.DRIVER} puede tomar una entrega`,
-      );
-    }
+    this.#assertIsDriver(await this.#users.getById(driverId));
 
     const pendiente = await this.#repository.getByOrder(orderId);
     if (pendiente?.driver) throw new AppError(ERRORS.DELIVERY_ALREADY_ASSIGNED);
 
     // La reserva es atómica: si dos peticiones piden al mismo repartidor, solo una lo obtiene
     const reservado = await this.#users.reserveById(driverId, USER_ROLES.DRIVER);
-    if (!reservado) throw new AppError(ERRORS.DRIVER_NOT_AVAILABLE);
+    if (!reservado) {
+      // Si entre la lectura y la reserva fue eliminado o cambió de rol, se responde eso
+      this.#assertIsDriver(await this.#users.getById(driverId));
+      throw new AppError(ERRORS.DRIVER_NOT_AVAILABLE);
+    }
 
     // Primero existe la entrega y después el pedido pasa a `assigned`: así, quien cancele el
     // pedido en cualquier momento encuentra la entrega y puede liberar al repartidor
@@ -123,7 +121,11 @@ export class DeliveriesService {
             status: DELIVERY_STATUS.ASSIGNED,
             priority: pedido.priority,
           });
-      if (!entrega) throw new AppError(ERRORS.DELIVERY_ALREADY_ASSIGNED);
+      if (!entrega) {
+        // La entrega pendiente ya tiene repartidor, o su pedido se canceló en el camino
+        const vigente = await this.#orders.getById(orderId);
+        throw new AppError(NOT_ASSIGNABLE_ERRORS[vigente?.status] ?? ERRORS.DELIVERY_ALREADY_ASSIGNED);
+      }
     } catch (error) {
       // Sin entrega, el repartidor reservado vuelve a quedar disponible
       await this.#users.setAvailability([driverId], true);
@@ -132,32 +134,62 @@ export class DeliveriesService {
 
     // El paso a `assigned` solo ocurre si el pedido sigue en `created`: si otra petición lo
     // canceló entre la lectura y este punto, la asignación se deshace
-    const asignado = await this.#orders.updateStatus(
-      orderId,
-      ORDER_STATUS.CREATED,
-      ORDER_STATUS.ASSIGNED,
-    );
-    if (!asignado) await this.#undoAssignment({ orderId, driverId, entrega, eraPendiente: Boolean(pendiente) });
+    const asignacion = { driverId, entrega, eraPendiente: Boolean(pendiente) };
+    let asignado;
+    try {
+      asignado = await this.#orders.updateStatus(orderId, ORDER_STATUS.CREATED, ORDER_STATUS.ASSIGNED);
+    } catch (error) {
+      // El pedido sigue en `created`: sin deshacer la entrega y la reserva, no se podría reintentar
+      await this.#releaseAssignment(asignacion, DELIVERY_STATUS.PENDING);
+      throw error;
+    }
+    if (!asignado) await this.#undoAssignment(orderId, asignacion);
 
     this.#logger.info(`Entrega ${entrega._id} asignada: pedido ${orderId}, repartidor ${driverId}`);
     return this.#repository.getById(entrega._id);
   }
 
-  /** Deshace una asignación cuyo pedido dejó de estar en `created` y lanza el error que corresponde. */
-  async #undoAssignment({ orderId, driverId, entrega, eraPendiente }) {
-    const pedido = await this.#orders.getById(orderId);
-    if (eraPendiente) {
-      // La entrega ya existía: queda sin repartidor y en el estado que le corresponde a su pedido
-      const estado = DELIVERY_STATUS_FOR_ORDER[pedido?.status] ?? DELIVERY_STATUS.PENDING;
-      await this.#repository.unassignDriver(entrega._id, estado);
-    } else {
-      await this.#repository.deleteById(entrega._id);
+  /** Lanza el error que corresponde si el usuario no existe o no es un repartidor. */
+  #assertIsDriver(usuario) {
+    if (!usuario) throw new AppError(ERRORS.USER_NOT_FOUND, 'No se encontró el repartidor indicado');
+    if (usuario.role !== USER_ROLES.DRIVER) {
+      throw new AppError(
+        ERRORS.INVALID_USER_ROLE,
+        `Solo un usuario con rol ${USER_ROLES.DRIVER} puede tomar una entrega`,
+      );
     }
-    await this.#users.setAvailability([driverId], true);
+  }
+
+  /** Deshace una asignación cuyo pedido dejó de estar en `created` y lanza el error que corresponde. */
+  async #undoAssignment(orderId, asignacion) {
+    const pedido = await this.#orders.getById(orderId);
+    // Una entrega que ya existía queda en el estado que le corresponde a su pedido
+    const estado = DELIVERY_STATUS_FOR_ORDER[pedido?.status] ?? DELIVERY_STATUS.PENDING;
+    await this.#releaseAssignment(asignacion, estado);
+
     this.#logger.warning(
-      `Asignación deshecha: el pedido ${orderId} cambió de estado mientras se le asignaba el repartidor ${driverId}`,
+      `Asignación deshecha: el pedido ${orderId} cambió de estado mientras se le asignaba el repartidor ${asignacion.driverId}`,
     );
     throw new AppError(NOT_ASSIGNABLE_ERRORS[pedido?.status] ?? ERRORS.DELIVERY_ALREADY_ASSIGNED);
+  }
+
+  /**
+   * Quita la entrega recién asignada (o le quita el repartidor, si la entrega ya existía) y
+   * libera al repartidor. Solo lo libera si la entrega seguía activa: si la cancelación del
+   * pedido llegó antes, ya lo liberó ella y puede estar en otro pedido.
+   */
+  async #releaseAssignment({ driverId, entrega, eraPendiente }, estado) {
+    let seguiaActiva;
+    if (eraPendiente) {
+      seguiaActiva = await this.#repository.unassignDriver(entrega._id, driverId, {
+        from: DELIVERY_STATUS.ASSIGNED,
+        to: estado,
+      });
+    } else {
+      const eliminada = await this.#repository.deleteById(entrega._id);
+      seguiaActiva = Boolean(eliminada) && !DELIVERY_FINAL_STATUSES.includes(eliminada.status);
+    }
+    if (seguiaActiva) await this.#users.setAvailability([driverId], true);
   }
 }
 

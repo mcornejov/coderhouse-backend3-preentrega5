@@ -4,6 +4,8 @@ import app from '../src/app.js';
 import DeliveryModel from '../src/models/delivery.model.js';
 import UserModel from '../src/models/user.model.js';
 import { deliveriesRepository } from '../src/repositories/deliveries.repository.js';
+import { ordersRepository } from '../src/repositories/orders.repository.js';
+import { usersRepository } from '../src/repositories/users.repository.js';
 import { DELIVERY_STATUS, ORDER_STATUS, USER_ROLES } from '../src/constants/index.js';
 import { clearDatabase, expectError, UNKNOWN_ID, validOrder, validUser } from './helpers.js';
 
@@ -316,6 +318,128 @@ describe('API de pedidos (creación y estados)', () => {
       expectError(response, 409, 'ORDER_ALREADY_CANCELLED');
       expect(await DeliveryModel.countDocuments({ driver: repartidor._id, status: DELIVERY_STATUS.ASSIGNED })).to.equal(0);
       expect((await UserModel.findById(repartidor._id)).isAvailable).to.equal(true);
+    });
+
+    it('si el pedido se cancela mientras se asigna y el repartidor toma otro pedido, deshacer la asignación no lo libera', async () => {
+      const cancelado = await crearPedido(cliente._id);
+      const otro = await crearPedido(cliente._id);
+      // Justo después de guardarse la entrega: el pedido se cancela (eso libera al repartidor)
+      // y el repartidor, ya libre, toma otro pedido
+      const original = deliveriesRepository.create;
+      let primera = true;
+      let segunda;
+      deliveriesRepository.create = async (datos) => {
+        const entrega = await original.call(deliveriesRepository, datos);
+        if (primera) {
+          primera = false;
+          await avanzar(cancelado._id, ORDER_STATUS.CANCELLED);
+          segunda = await asignar(otro._id);
+        }
+        return entrega;
+      };
+
+      let response;
+      try {
+        response = await asignar(cancelado._id);
+      } finally {
+        deliveriesRepository.create = original;
+      }
+
+      expectError(response, 409, 'ORDER_ALREADY_CANCELLED');
+      expect(segunda.status).to.equal(201);
+      // El repartidor sigue ocupado con el otro pedido y no puede tomar un tercero
+      expect((await UserModel.findById(repartidor._id)).isAvailable).to.equal(false);
+      expectError(await asignar((await crearPedido(cliente._id))._id), 409, 'DRIVER_NOT_AVAILABLE');
+      expect(await DeliveryModel.countDocuments({ driver: repartidor._id, status: DELIVERY_STATUS.ASSIGNED })).to.equal(1);
+    });
+
+    it('si el repartidor se elimina justo antes de reservarlo, responde 404 USER_NOT_FOUND', async () => {
+      const pedido = await crearPedido(cliente._id);
+      const original = usersRepository.reserveById;
+      usersRepository.reserveById = async (...argumentos) => {
+        usersRepository.reserveById = original;
+        expect((await request(app).delete(`/api/users/${repartidor._id}`)).status).to.equal(200);
+        return original.apply(usersRepository, argumentos);
+      };
+
+      let response;
+      try {
+        response = await asignar(pedido._id);
+      } finally {
+        usersRepository.reserveById = original;
+      }
+
+      expectError(response, 404, 'USER_NOT_FOUND');
+      expect(await DeliveryModel.countDocuments()).to.equal(0);
+    });
+
+    it('si falla el paso del pedido a assigned, la asignación se deshace y se puede reintentar', async () => {
+      const pedido = await crearPedido(cliente._id);
+      const original = ordersRepository.updateStatus;
+      ordersRepository.updateStatus = async () => {
+        throw new Error('conexión perdida');
+      };
+
+      let fallida;
+      try {
+        fallida = await asignar(pedido._id);
+      } finally {
+        ordersRepository.updateStatus = original;
+      }
+
+      expectError(fallida, 500, 'INTERNAL_SERVER_ERROR');
+      expect(await DeliveryModel.countDocuments()).to.equal(0);
+      expect((await UserModel.findById(repartidor._id)).isAvailable).to.equal(true);
+      expect((await asignar(pedido._id)).status).to.equal(201);
+    });
+
+    it('si el pedido de una entrega pendiente se cancela mientras se asigna, responde 409 ORDER_ALREADY_CANCELLED', async () => {
+      const pedido = await crearPedido(cliente._id);
+      const pendiente = await DeliveryModel.create({ order: pedido._id });
+      const original = deliveriesRepository.assignDriver;
+      deliveriesRepository.assignDriver = async (...argumentos) => {
+        deliveriesRepository.assignDriver = original;
+        await avanzar(pedido._id, ORDER_STATUS.CANCELLED);
+        return original.apply(deliveriesRepository, argumentos);
+      };
+
+      let response;
+      try {
+        response = await asignar(pedido._id);
+      } finally {
+        deliveriesRepository.assignDriver = original;
+      }
+
+      expectError(response, 409, 'ORDER_ALREADY_CANCELLED');
+      expect((await DeliveryModel.findById(pendiente._id)).driver).to.equal(null);
+      expect((await UserModel.findById(repartidor._id)).isAvailable).to.equal(true);
+    });
+
+    it('si el pedido de una entrega pendiente se cancela después de asignarle el repartidor, la entrega queda cancelada y sin él', async () => {
+      const pedido = await crearPedido(cliente._id);
+      const pendiente = await DeliveryModel.create({ order: pedido._id });
+      // La cancelación llega cuando la entrega ya tiene repartidor y el pedido aún no pasa a assigned
+      const original = ordersRepository.updateStatus;
+      ordersRepository.updateStatus = async (...argumentos) => {
+        ordersRepository.updateStatus = original;
+        await avanzar(pedido._id, ORDER_STATUS.CANCELLED);
+        return original.apply(ordersRepository, argumentos);
+      };
+
+      let response;
+      try {
+        response = await asignar(pedido._id);
+      } finally {
+        ordersRepository.updateStatus = original;
+      }
+
+      expectError(response, 409, 'ORDER_ALREADY_CANCELLED');
+      const entrega = await DeliveryModel.findById(pendiente._id);
+      expect(entrega.status).to.equal(DELIVERY_STATUS.CANCELLED);
+      expect(entrega.driver).to.equal(null);
+      // Lo liberó la cancelación; puede tomar otro pedido y queda ocupado solo con ese
+      expect((await asignar((await crearPedido(cliente._id))._id)).status).to.equal(201);
+      expect(await DeliveryModel.countDocuments({ driver: repartidor._id })).to.equal(1);
     });
 
     it('completa una entrega pendiente creada por la carga de datos de prueba', async () => {
